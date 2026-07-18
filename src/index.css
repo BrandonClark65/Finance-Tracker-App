@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Dark mission-control theme. Chart colors validated with the dataviz palette
+   validator against the card surface #1a1a19 (all checks pass, incl. CVD). */
+@theme {
+  --color-page: #0d0d0d;
+  --color-card: #1a1a19;
+  --color-card2: #222220;
+  --color-ink: #ffffff;
+  --color-ink2: #c3c2b7;
+  --color-muted: #898781;
+  --color-grid: #2c2c2a;
+  --color-hairline: rgba(255, 255, 255, 0.1);
+
+  --color-fixedc: #e66767;
+  --color-invest: #9085e9;
+  --color-save: #199e70;
+  --color-fun: #c98500;
+  --color-assets: #c98500;
+  --color-debt: #e66767;
+
+  --color-good: #0ca30c;
+  --color-bad: #d03b3b;
+  --color-accent: #3987e5;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* soft neon glow used on hero cards */
+.glow-ring {
+  box-shadow:
+    0 0 0 1px var(--color-hairline),
+    0 0 24px -6px rgba(57, 135, 229, 0.35);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+  accent-color: var(--color-accent);
+}
+
+::selection {
+  background: rgba(57, 135, 229, 0.4);
+}
