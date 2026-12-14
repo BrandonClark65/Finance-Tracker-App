@@ -69,7 +69,6 @@ export default function HouseholdSplit() {
               <tr key={i.personId} className="border-t border-hairline">
                 <td className="py-1.5">
                   <EditableText value={i.name} onCommit={(name) => upd(i.personId, { name })} />
-                  {i.isMe && <span className="ml-2 text-[10px] uppercase bg-accent/15 text-accent rounded-full px-2 py-0.5">me</span>}
                 </td>
                 <td className="text-right">
                   <EditableNumber value={i.annualIncome} format={fmtMoneyCents} onCommit={(annualIncome) => upd(i.personId, { annualIncome })} />
