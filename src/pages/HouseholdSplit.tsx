@@ -4,7 +4,7 @@ import { api, fmtMoneyCents, fmtPct } from "../api";
 import { BUCKET_COLORS, Card, EditableNumber, EditableText, SectionTitle } from "../components/ui";
 import { usePlan } from "../PlanContext";
 
-export default function GuiltFreeSplit() {
+export default function HouseholdSplit() {
   const { plan, refresh } = usePlan();
   const [copied, setCopied] = useState(false);
   if (!plan) return null;
@@ -28,7 +28,7 @@ export default function GuiltFreeSplit() {
     <div className="space-y-6">
       <header className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Guilt-Free Split</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Household Split</h1>
           <p className="text-sm text-muted">
             What's left in the joint plan flows to each individual account, in proportion to annual income.
           </p>

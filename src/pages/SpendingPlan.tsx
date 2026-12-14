@@ -145,7 +145,7 @@ export default function SpendingPlan() {
               </span>
             </div>
             <Link to="/split" className="mt-2 inline-block text-xs text-accent hover:underline">
-              Share is set by annual income on the Guilt-Free Split page →
+              Share is set by annual income on the Household Split page →
             </Link>
           </Card>
         )

@@ -20,7 +20,7 @@ shared costs, and the joint guilt-free money is split by income into each person
   change it and watch every total, percentage, and guilt-free remainder recalculate live.
   Miscellaneous can be an auto row: an editable % of that plan's other fixed costs, with
   a per-row toggle to leave items out.
-- **Guilt-Free Split** — annual incomes set each person's share of the joint guilt-free
+- **Household Split** — annual incomes set each person's share of the joint guilt-free
   money; shows each monthly transfer, with a copyable summary.
 - **Net Worth** — household accounts grouped by category, each tagged Joint or to a person
   with per-person subtotals, snapshot history with a stacked trend chart, automatic

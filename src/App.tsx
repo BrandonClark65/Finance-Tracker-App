@@ -3,7 +3,7 @@ import { PlanProvider, usePlan } from "./PlanContext";
 import Dashboard from "./pages/Dashboard";
 import SpendingPlan from "./pages/SpendingPlan";
 import NetWorth from "./pages/NetWorth";
-import GuiltFreeSplit from "./pages/GuiltFreeSplit";
+import HouseholdSplit from "./pages/HouseholdSplit";
 import Subscriptions from "./pages/Subscriptions";
 import Retirement from "./pages/Retirement";
 
@@ -12,7 +12,7 @@ const NAV = [
   { to: "/plan", label: "Spending Plan", icon: "🎯" },
   { to: "/net-worth", label: "Net Worth", icon: "📈" },
   { to: "/retirement", label: "Retirement", icon: "🌅" },
-  { to: "/split", label: "Guilt-Free Split", icon: "💸" },
+  { to: "/split", label: "Household Split", icon: "💸" },
   { to: "/subscriptions", label: "Subscriptions", icon: "🔁" },
 ];
 
@@ -78,7 +78,7 @@ function Shell() {
             <Route path="/plan" element={<SpendingPlan />} />
             <Route path="/net-worth" element={<NetWorth />} />
             <Route path="/retirement" element={<Retirement />} />
-            <Route path="/split" element={<GuiltFreeSplit />} />
+            <Route path="/split" element={<HouseholdSplit />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
           </Routes>
         ) : (
