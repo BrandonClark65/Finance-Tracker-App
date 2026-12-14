@@ -1,8 +1,8 @@
 import confetti from "canvas-confetti";
 import { Area, AreaChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { NetWorthCategory } from "../../shared/finance";
-import { api, fmtCompact, fmtMoney, fmtMoneyCents } from "../api";
-import { Card, CountUp, EditableNumber, EditableText, SectionTitle } from "../components/ui";
+import { api, fmtCompact, fmtMoney, fmtMoneyCents, ownerLabel, ownerOptions } from "../api";
+import { Card, CountUp, EditableNumber, EditableText, OwnerSelect, SectionTitle } from "../components/ui";
 import { usePlan } from "../PlanContext";
 
 const CATS: { key: NetWorthCategory; label: string; color: string; sign: 1 | -1 }[] = [
@@ -19,7 +19,9 @@ export default function NetWorth() {
   const { plan, refresh } = usePlan();
   if (!plan) return null;
 
-  const { netWorthItems, netWorth, snapshots } = plan;
+  const { netWorthItems, netWorth, netWorthByOwner, snapshots, people } = plan;
+  const owners = ownerOptions(people);
+  const label = (o: string) => ownerLabel(o, people);
 
   const upd = (id: number, body: unknown) => api.put(`net-worth-items/${id}`, body).then(refresh);
 
@@ -46,7 +48,7 @@ export default function NetWorth() {
       <header className="flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Net Worth</h1>
-          <p className="text-sm text-muted">Assets + investments + savings − debt.</p>
+          <p className="text-sm text-muted">Assets + investments + savings − debt, for the whole household. Tag each account Joint or to a person.</p>
         </div>
         <button
           onClick={takeSnapshot}
@@ -57,9 +59,21 @@ export default function NetWorth() {
       </header>
 
       <Card glow>
-        <SectionTitle>Total</SectionTitle>
-        <div className="mt-1 text-5xl font-bold tracking-tight">
-          <CountUp value={netWorth.total} format={(n) => fmtMoney(n)} />
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <SectionTitle>Household total</SectionTitle>
+            <div className="mt-1 text-5xl font-bold tracking-tight">
+              <CountUp value={netWorth.total} format={(n) => fmtMoney(n)} />
+            </div>
+          </div>
+          <div className="flex gap-8">
+            {owners.map((o) => (
+              <div key={o}>
+                <div className="text-xs text-muted">{label(o)}</div>
+                <div className="num text-lg font-semibold">{fmtMoney(netWorthByOwner[o]?.total ?? 0)}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </Card>
 
@@ -83,6 +97,19 @@ export default function NetWorth() {
                       <td className="py-1.5">
                         <EditableText value={item.name} onCommit={(name) => upd(item.id, { name })} />
                       </td>
+                      <td className="text-right whitespace-nowrap">
+                        {cat.key === "investments" && (
+                          <label className="mr-2 text-[10px] uppercase tracking-wide text-muted inline-flex items-center gap-1" title="Part of the retirement projection's starting balance">
+                            <input
+                              type="checkbox"
+                              checked={item.countsTowardRetirement}
+                              onChange={(e) => upd(item.id, { countsTowardRetirement: e.target.checked })}
+                            />
+                            retire
+                          </label>
+                        )}
+                        <OwnerSelect value={item.owner} options={owners} label={label} onChange={(owner) => upd(item.id, { owner })} />
+                      </td>
                       <td className="text-right">
                         <EditableNumber value={item.value} format={(n) => fmtMoney(n)} onCommit={(value) => upd(item.id, { value })} />
                       </td>
@@ -100,7 +127,7 @@ export default function NetWorth() {
               </table>
               <button
                 className="mt-2 text-xs text-accent hover:underline"
-                onClick={() => api.post("net-worth-items", { category: cat.key, name: "New item", value: 0, sort: 99 }).then(refresh)}
+                onClick={() => api.post("net-worth-items", { owner: "joint", category: cat.key, name: "New item", value: 0, sort: 99, countsTowardRetirement: cat.key === "investments" }).then(refresh)}
               >
                 + Add item
               </button>

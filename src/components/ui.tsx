@@ -215,3 +215,31 @@ export const BUCKET_COLORS: Record<string, string> = {
   savings: "var(--color-save)",
   guiltFree: "var(--color-fun)",
 };
+
+// Joint / per-person picker used to tag rows with an owner.
+export function OwnerSelect({
+  value,
+  options,
+  label,
+  onChange,
+}: {
+  value: string;
+  options: string[];
+  label: (owner: string) => string;
+  onChange: (owner: string) => void;
+}) {
+  return (
+    <select
+      className="bg-card2 border border-hairline rounded px-2 py-0.5 text-xs text-ink2"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Owner"
+    >
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {label(o)}
+        </option>
+      ))}
+    </select>
+  );
+}

@@ -4,17 +4,16 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  computeHousehold,
   computeNetWorth,
-  computePlanSummary,
-  computeSplit,
+  netWorthByOwner,
   resolveBudgetItems,
   retirementProjection,
   type BudgetItem,
   type IncomeSource,
   type NetWorthItem,
+  type Person,
   type PretaxContribution,
-  type SplitBill,
-  type SplitPerson,
   type Subscription,
 } from "../shared/finance.js";
 import { db, getSetting, logChange, setSetting } from "./db.js";
@@ -37,25 +36,30 @@ const getIncomeSources = (): IncomeSource[] =>
   }));
 
 const getBudgetItems = (): BudgetItem[] =>
-  (db.prepare("SELECT * FROM budget_items ORDER BY bucket, sort, id").all() as any[]).map((r) => ({
+  (db.prepare("SELECT * FROM budget_items ORDER BY owner, bucket, sort, id").all() as any[]).map((r) => ({
     id: r.id,
+    owner: r.owner,
     bucket: r.bucket,
     name: r.name,
     amount: r.amount,
     source: r.source,
     note: r.note,
     sort: r.sort,
+    excludeFromMisc: !!r.exclude_from_misc,
+    countsTowardRetirement: !!r.counts_retirement,
   }));
 
 const getSubscriptions = (): Subscription[] =>
   (db.prepare("SELECT * FROM subscriptions ORDER BY name").all() as any[]).map((r) => ({
     id: r.id,
+    owner: r.owner,
     name: r.name,
-    monthlyCost: r.monthly_cost,
+    cost: r.cost,
+    cycle: r.cycle,
     active: !!r.active,
   }));
 
-const getSplitPeople = (): SplitPerson[] =>
+const getPeople = (): Person[] =>
   (db.prepare("SELECT * FROM split_people ORDER BY is_me DESC, id").all() as any[]).map((r) => ({
     id: r.id,
     name: r.name,
@@ -63,23 +67,21 @@ const getSplitPeople = (): SplitPerson[] =>
     isMe: !!r.is_me,
   }));
 
-const getSplitBills = (): SplitBill[] =>
-  (db.prepare("SELECT * FROM split_bills ORDER BY id").all() as any[]).map((r) => ({
-    id: r.id,
-    name: r.name,
-    totalMonthly: r.total_monthly,
-    flatAddonMine: r.flat_addon_mine,
-    roundShare: !!r.round_share,
-  }));
-
 const getNetWorthItems = (): NetWorthItem[] =>
-  (db.prepare("SELECT * FROM net_worth_items ORDER BY category, sort, id").all() as any[]).map(
-    (r) => ({ id: r.id, category: r.category, name: r.name, value: r.value, sort: r.sort })
-  );
+  (db.prepare("SELECT * FROM net_worth_items ORDER BY category, sort, id").all() as any[]).map((r) => ({
+    id: r.id,
+    owner: r.owner,
+    category: r.category,
+    name: r.name,
+    value: r.value,
+    sort: r.sort,
+    countsTowardRetirement: !!r.counts_retirement,
+  }));
 
 const getPretax = (): PretaxContribution[] =>
   (db.prepare("SELECT * FROM pretax_contributions ORDER BY id").all() as any[]).map((r) => ({
     id: r.id,
+    owner: r.owner,
     name: r.name,
     amount: r.amount,
   }));
@@ -90,9 +92,9 @@ function takeSnapshot(): number {
   const items = getNetWorthItems();
   const id = db.prepare("INSERT INTO snapshots DEFAULT VALUES").run().lastInsertRowid as number;
   const ins = db.prepare(
-    "INSERT INTO snapshot_values (snapshot_id, item_id, name, category, value) VALUES (?, ?, ?, ?, ?)"
+    "INSERT INTO snapshot_values (snapshot_id, item_id, name, category, value, owner) VALUES (?, ?, ?, ?, ?, ?)"
   );
-  for (const item of items) ins.run(id, item.id, item.name, item.category, item.value);
+  for (const item of items) ins.run(id, item.id, item.name, item.category, item.value, item.owner);
   return id;
 }
 
@@ -133,23 +135,20 @@ function getSnapshots() {
 
 function buildPlan() {
   const sources = getIncomeSources();
-  const people = getSplitPeople();
-  const bills = getSplitBills();
+  const people = getPeople();
   const subscriptions = getSubscriptions();
-  const items = getBudgetItems();
   const pretax = getPretax();
   const netWorthItems = getNetWorthItems();
 
-  const split = computeSplit(people, bills);
-  const resolved = resolveBudgetItems(items, subscriptions, split);
-  const summary = computePlanSummary(sources, resolved, pretax);
+  const budgetItems = resolveBudgetItems(getBudgetItems(), subscriptions);
+  const household = computeHousehold(sources, people, budgetItems, pretax);
   const netWorth = computeNetWorth(netWorthItems);
 
   const retirementDate = new Date(getSetting("retirement_date", "2063-04-27") + "T00:00:00");
   const expectedReturn = Number(getSetting("expected_return", "0.07"));
   const retirement = retirementProjection(
-    netWorth.investments,
-    summary.retirementMonthlyContribution,
+    netWorth.retirementBalance,
+    household.retirementMonthlyContribution,
     expectedReturn,
     retirementDate
   );
@@ -158,18 +157,16 @@ function buildPlan() {
     settings: {
       retirementDate: getSetting("retirement_date", "2063-04-27"),
       expectedReturn,
-      myName: getSetting("my_name", "Me"),
     },
+    people,
     incomeSources: sources,
-    budgetItems: resolved,
+    budgetItems,
     pretaxContributions: pretax,
     subscriptions,
-    splitPeople: people,
-    splitBills: bills,
-    split,
-    summary,
+    household,
     netWorthItems,
     netWorth,
+    netWorthByOwner: netWorthByOwner(netWorthItems),
     retirement,
     snapshots: getSnapshots(),
   };
@@ -185,12 +182,11 @@ app.get("/api/plan", (_req, res) => res.json(buildPlan()));
 // Generic CRUD for the simple tables. Each entry: [urlName, table, columns (api→db)]
 const crudTables: [string, string, Record<string, string>][] = [
   ["income-sources", "income_sources", { name: "name", kind: "kind", amount: "amount", grossMonthly: "gross_monthly" }],
-  ["budget-items", "budget_items", { bucket: "bucket", name: "name", amount: "amount", source: "source", note: "note", sort: "sort" }],
-  ["subscriptions", "subscriptions", { name: "name", monthlyCost: "monthly_cost", active: "active" }],
-  ["split-people", "split_people", { name: "name", annualIncome: "annual_income", isMe: "is_me" }],
-  ["split-bills", "split_bills", { name: "name", totalMonthly: "total_monthly", flatAddonMine: "flat_addon_mine", roundShare: "round_share" }],
-  ["net-worth-items", "net_worth_items", { category: "category", name: "name", value: "value", sort: "sort" }],
-  ["pretax-contributions", "pretax_contributions", { name: "name", amount: "amount" }],
+  ["budget-items", "budget_items", { owner: "owner", bucket: "bucket", name: "name", amount: "amount", source: "source", note: "note", sort: "sort", excludeFromMisc: "exclude_from_misc", countsTowardRetirement: "counts_retirement" }],
+  ["subscriptions", "subscriptions", { owner: "owner", name: "name", cost: "cost", cycle: "cycle", active: "active" }],
+  ["people", "split_people", { name: "name", annualIncome: "annual_income" }],
+  ["net-worth-items", "net_worth_items", { owner: "owner", category: "category", name: "name", value: "value", sort: "sort", countsTowardRetirement: "counts_retirement" }],
+  ["pretax-contributions", "pretax_contributions", { owner: "owner", name: "name", amount: "amount" }],
 ];
 
 const toDbValue = (v: unknown) => (typeof v === "boolean" ? (v ? 1 : 0) : v);
@@ -233,7 +229,7 @@ for (const [url, table, cols] of crudTables) {
 
 app.put("/api/settings", (req, res) => {
   for (const [key, value] of Object.entries(req.body as Record<string, string>)) {
-    if (["retirement_date", "expected_return", "my_name"].includes(key)) setSetting(key, String(value));
+    if (["retirement_date", "expected_return"].includes(key)) setSetting(key, String(value));
   }
   res.json({ ok: true });
 });

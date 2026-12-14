@@ -1,15 +1,14 @@
 import type {
   BucketSummary,
+  HouseholdSummary,
   IncomeSource,
   NetWorthItem,
   NetWorthSummary,
-  PlanSummary,
+  Owner,
+  Person,
   PretaxContribution,
   ResolvedBudgetItem,
   RetirementProjection,
-  SplitBill,
-  SplitPerson,
-  SplitResult,
   Subscription,
 } from "../shared/finance";
 
@@ -25,20 +24,28 @@ export interface Snapshot {
 }
 
 export interface Plan {
-  settings: { retirementDate: string; expectedReturn: number; myName: string };
+  settings: { retirementDate: string; expectedReturn: number };
+  people: Person[];
   incomeSources: IncomeSource[];
   budgetItems: ResolvedBudgetItem[];
   pretaxContributions: PretaxContribution[];
   subscriptions: Subscription[];
-  splitPeople: SplitPerson[];
-  splitBills: SplitBill[];
-  split: SplitResult;
-  summary: PlanSummary;
+  household: HouseholdSummary;
   netWorthItems: NetWorthItem[];
   netWorth: NetWorthSummary;
+  netWorthByOwner: Record<Owner, NetWorthSummary>;
   retirement: RetirementProjection;
   snapshots: Snapshot[];
 }
+
+/** "Joint" or the person's name, for any owner value. */
+export function ownerLabel(owner: Owner, people: Person[]): string {
+  if (owner === "joint") return "Joint";
+  return people.find((p) => String(p.id) === owner)?.name ?? "Unknown";
+}
+
+/** Joint first, then each person, as owner values. */
+export const ownerOptions = (people: Person[]): Owner[] => ["joint", ...people.map((p) => String(p.id))];
 
 export type { BucketSummary };
 

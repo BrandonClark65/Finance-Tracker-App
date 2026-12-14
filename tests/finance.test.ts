@@ -3,18 +3,20 @@
 // in the TS implementation rather than restating it.
 import { describe, expect, it } from "vitest";
 import {
+  computeHousehold,
   computeNetWorth,
-  computePlanSummary,
-  computeSplit,
   futureValue,
+  incomeShares,
   netMonthlyIncome,
+  netWorthByOwner,
   resolveBudgetItems,
   retirementProjection,
+  subscriptionMonthly,
+  subscriptionsTotal,
   type BudgetItem,
   type IncomeSource,
   type NetWorthItem,
-  type SplitBill,
-  type SplitPerson,
+  type Person,
   type Subscription,
 } from "../shared/finance";
 
@@ -25,51 +27,69 @@ const sources: IncomeSource[] = [
   { id: 2, name: "Side hustle", kind: "monthly", amount: 100, grossMonthly: 0 },
 ];
 
-const people: SplitPerson[] = [
+const people: Person[] = [
   { id: 1, name: "Me", annualIncome: 90000, isMe: true },
   { id: 2, name: "Partner", annualIncome: 120000, isMe: false },
 ];
 
-const bills: SplitBill[] = [
-  { id: 1, name: "Rent", totalMonthly: 2000, flatAddonMine: 50, roundShare: true },
-  { id: 2, name: "Water / Garbage", totalMonthly: 80, flatAddonMine: 0, roundShare: true },
-  { id: 3, name: "Electric", totalMonthly: 120, flatAddonMine: 0, roundShare: false },
-  { id: 4, name: "Internet", totalMonthly: 60, flatAddonMine: 0, roundShare: false },
-  { id: 5, name: "Gas", totalMonthly: 40, flatAddonMine: 0, roundShare: false },
+const subscriptions: Subscription[] = [
+  { id: 1, owner: "joint", name: "Streaming", cost: 15.99, cycle: "monthly", active: true },
+  { id: 2, owner: "joint", name: "Music", cost: 10.99, cycle: "monthly", active: true },
+  { id: 3, owner: "joint", name: "Cancelled", cost: 99, cycle: "monthly", active: false },
+  { id: 4, owner: "1", name: "Cloud storage", cost: 2.99, cycle: "monthly", active: true },
+  { id: 5, owner: "2", name: "Puzzle app", cost: 48, cycle: "yearly", active: true },
 ];
 
-const subscriptions: Subscription[] = [
-  { id: 1, name: "Streaming", monthlyCost: 15.99, active: true },
-  { id: 2, name: "Music", monthlyCost: 10.99, active: true },
-  { id: 3, name: "Cloud storage", monthlyCost: 2.99, active: true },
-];
+let nextId = 1;
+const row = (
+  owner: string,
+  bucket: BudgetItem["bucket"],
+  name: string,
+  amount: number,
+  extra: Partial<BudgetItem> = {}
+): BudgetItem => ({
+  id: nextId++,
+  owner,
+  bucket,
+  name,
+  amount,
+  source: "manual",
+  note: "",
+  sort: 0,
+  excludeFromMisc: false,
+  countsTowardRetirement: false,
+  ...extra,
+});
 
 const budgetItems: BudgetItem[] = [
-  { id: 1, bucket: "fixed", name: "Rent", amount: 0, source: "split:1", note: "", sort: 0 },
-  { id: 2, bucket: "fixed", name: "Water", amount: 0, source: "split:2", note: "", sort: 1 },
-  { id: 3, bucket: "fixed", name: "Electric", amount: 0, source: "split:3", note: "", sort: 2 },
-  { id: 4, bucket: "fixed", name: "Internet", amount: 0, source: "split:4", note: "", sort: 3 },
-  { id: 5, bucket: "fixed", name: "Gas", amount: 0, source: "split:5", note: "", sort: 4 },
-  { id: 6, bucket: "fixed", name: "Insurance", amount: 150, source: "manual", note: "", sort: 5 },
-  { id: 7, bucket: "fixed", name: "Car", amount: 200, source: "manual", note: "", sort: 6 },
-  { id: 8, bucket: "fixed", name: "Debt Payments", amount: 50, source: "manual", note: "", sort: 7 },
-  { id: 9, bucket: "fixed", name: "Groceries", amount: 400, source: "manual", note: "", sort: 8 },
-  { id: 10, bucket: "fixed", name: "Phone", amount: 40, source: "manual", note: "", sort: 9 },
-  { id: 11, bucket: "fixed", name: "Subscriptions", amount: 0, source: "subscriptions", note: "", sort: 10 },
-  { id: 12, bucket: "fixed", name: "Miscellaneous", amount: 200, source: "manual", note: "", sort: 11 },
-  { id: 13, bucket: "investments", name: "Roth IRA", amount: 400, source: "manual", note: "", sort: 0 },
-  { id: 14, bucket: "investments", name: "Brokerage", amount: 200, source: "manual", note: "", sort: 1 },
-  { id: 15, bucket: "savings", name: "Vacations", amount: 200, source: "manual", note: "", sort: 0 },
-  { id: 16, bucket: "savings", name: "Emergency Fund", amount: 150, source: "manual", note: "", sort: 1 },
-  { id: 17, bucket: "savings", name: "House Down Payment", amount: 150, source: "manual", note: "", sort: 2 },
+  // joint
+  row("joint", "fixed", "Rent", 2000),
+  row("joint", "fixed", "Groceries", 400),
+  row("joint", "fixed", "Grooming", 50, { excludeFromMisc: true }),
+  row("joint", "fixed", "Subscriptions", 0, { source: "subscriptions" }),
+  row("joint", "fixed", "Misc", 0.1, { source: "misc" }),
+  row("joint", "investments", "Post-tax retirement", 500, { countsTowardRetirement: true }),
+  row("joint", "investments", "House fund", 100),
+  row("joint", "savings", "Vacations", 200),
+  // me
+  row("1", "fixed", "Phone", 40),
+  row("1", "fixed", "Subscriptions", 0, { source: "subscriptions" }),
+  row("1", "fixed", "Misc", 0, { source: "misc" }),
+  row("1", "investments", "Roth IRA", 100, { countsTowardRetirement: true }),
+  // partner
+  row("2", "fixed", "Car", 30),
+  row("2", "fixed", "Subscriptions", 0, { source: "subscriptions" }),
+  row("2", "fixed", "Misc", 0.15, { source: "misc" }),
+  row("2", "investments", "ESPP", 200),
 ];
 
 const netWorthItems: NetWorthItem[] = [
-  { id: 1, category: "assets", name: "Car & other assets", value: 15000, sort: 0 },
-  { id: 2, category: "investments", name: "Index funds", value: 150000, sort: 0 },
-  { id: 3, category: "investments", name: "401k", value: 50000, sort: 1 },
-  { id: 4, category: "savings", name: "Savings", value: 25000, sort: 0 },
-  { id: 5, category: "debt", name: "Debt", value: 5000, sort: 0 },
+  { id: 1, owner: "1", category: "assets", name: "Car", value: 15000, sort: 0, countsTowardRetirement: false },
+  { id: 2, owner: "1", category: "investments", name: "Index funds", value: 150000, sort: 0, countsTowardRetirement: true },
+  { id: 3, owner: "2", category: "investments", name: "401k", value: 50000, sort: 1, countsTowardRetirement: true },
+  { id: 4, owner: "joint", category: "investments", name: "House fund", value: 10000, sort: 2, countsTowardRetirement: false },
+  { id: 5, owner: "joint", category: "savings", name: "Savings", value: 25000, sort: 0, countsTowardRetirement: false },
+  { id: 6, owner: "2", category: "debt", name: "Debt", value: 5000, sort: 0, countsTowardRetirement: false },
 ];
 
 describe("income", () => {
@@ -79,55 +99,90 @@ describe("income", () => {
   });
 });
 
-describe("house split", () => {
-  it("splits shares proportionally to income", () => {
-    const split = computeSplit(people, bills);
-    expect(split.myShare).toBeCloseTo(3 / 7, 10); // 90k / 210k
-    expect(split.totalIncome).toBe(210000);
+describe("subscriptions", () => {
+  it("converts yearly prices to monthly", () => {
+    expect(subscriptionMonthly({ cost: 48, cycle: "yearly" })).toBe(4);
+    expect(subscriptionMonthly({ cost: 9.5, cycle: "monthly" })).toBe(9.5);
   });
 
-  it("prorates bills, honoring round_share and flat add-ons", () => {
-    const split = computeSplit(people, bills);
-    const by = (name: string) => split.bills.find((b) => b.name === name)!.myAmount;
-    expect(by("Rent")).toBeCloseTo(910, 6); // 2000 * 0.43 (rounded share) + 50 flat
-    expect(by("Water / Garbage")).toBeCloseTo(34.4, 6); // 80 * 0.43
-    expect(by("Electric")).toBeCloseTo(51.42857143, 6); // 120 * 3/7 (raw share)
-    expect(by("Internet")).toBeCloseTo(25.71428571, 6);
-    expect(by("Gas")).toBeCloseTo(17.14285714, 6);
+  it("totals active subscriptions per owner", () => {
+    expect(subscriptionsTotal(subscriptions, "joint")).toBeCloseTo(26.98, 6); // inactive one ignored
+    expect(subscriptionsTotal(subscriptions, "1")).toBeCloseTo(2.99, 6);
+    expect(subscriptionsTotal(subscriptions, "2")).toBeCloseTo(4, 6);
+    expect(subscriptionsTotal(subscriptions)).toBeCloseTo(33.97, 6);
+  });
+});
+
+describe("guilt-free split", () => {
+  it("shares proportionally to annual income", () => {
+    const shares = incomeShares(people);
+    expect(shares[0].share).toBeCloseTo(3 / 7, 10); // 90k / 210k
+    expect(shares[1].share).toBeCloseTo(4 / 7, 10);
   });
 });
 
 describe("conscious spending plan", () => {
-  const split = computeSplit(people, bills);
-  const resolved = resolveBudgetItems(budgetItems, subscriptions, split);
-  const plan = computePlanSummary(sources, resolved, [{ id: 1, name: "401k", amount: 500 }]);
+  const resolved = resolveBudgetItems(budgetItems, subscriptions);
+  const household = computeHousehold(sources, people, resolved, [{ id: 1, owner: "1", name: "401k", amount: 500 }]);
+  const get = (owner: string, name: string) => resolved.find((r) => r.owner === owner && r.name === name)!;
 
-  it("computes bucket totals with linked rows resolved", () => {
-    expect(plan.fixedTotal).toBeCloseTo(2108.655714, 4);
-    expect(plan.investmentsTotal).toBeCloseTo(600, 6);
-    expect(plan.savingsTotal).toBeCloseTo(500, 6);
-    expect(plan.guiltFree).toBeCloseTo(1224.677619, 4); // net − the three buckets
-    expect(plan.guiltFreeWeekly).toBeCloseTo(282.6179121, 4); // ×12/52
+  it("resolves each plan's subscription row from its own subscriptions", () => {
+    expect(get("joint", "Subscriptions").resolvedAmount).toBeCloseTo(26.98, 6);
+    expect(get("1", "Subscriptions").resolvedAmount).toBeCloseTo(2.99, 6);
+    expect(get("2", "Subscriptions").resolvedAmount).toBeCloseTo(4, 6);
   });
 
-  it("computes bucket percentages of take-home", () => {
-    const pct = Object.fromEntries(plan.buckets.map((b) => [b.bucket, b.pctOfNet]));
-    expect(pct.fixed).toBeCloseTo(0.4756366273, 6);
-    expect(pct.investments).toBeCloseTo(0.1353383459, 6);
-    expect(pct.savings).toBeCloseTo(0.1127819549, 6);
-    expect(pct.guiltFree).toBeCloseTo(0.276243072, 6);
+  it("computes Misc as a % of the plan's other fixed rows, skipping excluded ones", () => {
+    expect(get("joint", "Misc").resolvedAmount).toBeCloseTo(242.698, 6); // 10% × (2000+400+26.98)
+    expect(get("1", "Misc").resolvedAmount).toBe(0);
+    expect(get("2", "Misc").resolvedAmount).toBeCloseTo(5.1, 6); // 15% × (30+4)
   });
 
-  it("includes pre-tax 401k in retirement contributions but not in buckets", () => {
-    expect(plan.retirementMonthlyContribution).toBeCloseTo(1100, 6); // 600 + 500
+  it("computes the joint plan's buckets", () => {
+    const j = household.joint;
+    expect(j.netMonthly).toBeCloseTo(4433.333333, 4);
+    expect(j.grossMonthly).toBe(6000);
+    expect(j.fixedTotal).toBeCloseTo(2719.678, 6);
+    expect(j.investmentsTotal).toBeCloseTo(600, 6);
+    expect(j.savingsTotal).toBeCloseTo(200, 6);
+    expect(j.guiltFree).toBeCloseTo(913.6553333, 6);
+  });
+
+  it("splits joint guilt-free into each person's take-home by income share", () => {
+    const [me, partner] = household.individuals;
+    expect(me.summary.netMonthly).toBeCloseTo(391.5665714, 6);
+    expect(partner.summary.netMonthly).toBeCloseTo(522.0887619, 6);
+    expect(me.summary.netMonthly + partner.summary.netMonthly).toBeCloseTo(household.joint.guiltFree, 8);
+  });
+
+  it("computes each individual plan's guilt-free", () => {
+    const [me, partner] = household.individuals;
+    expect(me.summary.fixedTotal).toBeCloseTo(42.99, 6);
+    expect(me.summary.guiltFree).toBeCloseTo(248.5765714, 6);
+    expect(me.summary.guiltFreeWeekly).toBeCloseTo(57.36382418, 6); // ×12/52
+    expect(partner.summary.fixedTotal).toBeCloseTo(39.1, 6);
+    expect(partner.summary.guiltFree).toBeCloseTo(282.9887619, 6);
+  });
+
+  it("counts only ticked investment rows (all plans) plus pre-tax toward retirement", () => {
+    expect(household.pretaxMonthly).toBe(500);
+    expect(household.retirementMonthlyContribution).toBeCloseTo(1100, 6); // 500 joint + 100 Roth + 500 401k
   });
 });
 
 describe("net worth", () => {
   it("sums assets + investments + savings − debt", () => {
     const nw = computeNetWorth(netWorthItems);
-    expect(nw.total).toBe(235000);
-    expect(nw.investments).toBe(200000);
+    expect(nw.total).toBe(245000);
+    expect(nw.investments).toBe(210000);
+    expect(nw.retirementBalance).toBe(200000); // house fund not ticked
+  });
+
+  it("subtotals by owner", () => {
+    const by = netWorthByOwner(netWorthItems);
+    expect(by["1"].total).toBe(165000);
+    expect(by["2"].total).toBe(45000);
+    expect(by.joint.total).toBe(35000);
   });
 });
 

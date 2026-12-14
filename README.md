@@ -10,19 +10,26 @@ your data lives in a single SQLite file (`data/finance.db`) that never leaves yo
 
 ## Features
 
-- **Dashboard** — animated net-worth hero with history sparkline, bucket gauges vs.
-  target bands, your guilt-free weekly allowance, retirement countdown.
-- **Spending Plan** — the full CSP with inline editing; click any number to change it
-  and watch every total, percentage, and the guilt-free remainder recalculate live.
-- **Net Worth** — accounts grouped by category, snapshot history with a stacked trend
-  chart, automatic monthly snapshots (and confetti when you're up).
-- **Retirement** — year-by-year compound-growth projection to your retirement date,
-  3%/4% safe-withdrawal income, milestone markers, and what-if sliders for return
-  rate, retirement year, and monthly contribution.
-- **House Split** — share bills with a partner proportionally to income, with per-bill
-  rounding and flat add-ons, and a copyable summary.
-- **Subscriptions** — monthly and annual costs; the total flows into Fixed Costs
-  automatically, as do your house-split shares. No re-typing numbers between tabs.
+Built for a couple sharing finances: both paychecks land in a **joint** plan that pays
+shared costs, and the joint guilt-free money is split by income into each person's
+**individual** plan, which has its own four buckets.
+
+- **Dashboard** — animated household net-worth hero with history sparkline, joint bucket
+  gauges vs. target bands, each person's guilt-free weekly allowance, retirement countdown.
+- **Spending Plan** — Joint / per-person tabs with inline editing; click any number to
+  change it and watch every total, percentage, and guilt-free remainder recalculate live.
+  Miscellaneous can be an auto row: an editable % of that plan's other fixed costs, with
+  a per-row toggle to leave items out.
+- **Guilt-Free Split** — annual incomes set each person's share of the joint guilt-free
+  money; shows each monthly transfer, with a copyable summary.
+- **Net Worth** — household accounts grouped by category, each tagged Joint or to a person
+  with per-person subtotals, snapshot history with a stacked trend chart, automatic
+  monthly snapshots (and confetti when you're up).
+- **Retirement** — household year-by-year compound-growth projection, 3%/4%
+  safe-withdrawal income, milestone markers, and what-if sliders. Tick which investment
+  accounts and contribution rows count toward it.
+- **Subscriptions** — joint and individual subscriptions, billed monthly or yearly; each
+  group's total flows into that plan's Fixed Costs. No re-typing numbers between tabs.
 - Every edit is journaled to a change log, so history is never silently lost.
 
 ## Quick start

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { milestonesCrossed, retirementProjection } from "../../shared/finance";
-import { api, fmtCompact, fmtMoney, fmtPct } from "../api";
+import { api, fmtCompact, fmtMoney, fmtMoneyCents, fmtPct, ownerLabel } from "../api";
 import { Card, CountUp, SectionTitle } from "../components/ui";
 import { usePlan } from "../PlanContext";
 
@@ -20,12 +21,12 @@ export default function Retirement() {
     const liveYear = Number(plan.settings.retirementDate.slice(0, 4));
     const year = retYear ?? liveYear;
     const rate = returnPct ?? plan.settings.expectedReturn;
-    const monthly = contrib ?? plan.summary.retirementMonthlyContribution;
+    const monthly = contrib ?? plan.household.retirementMonthlyContribution;
     const date =
       year === liveYear
         ? new Date(plan.settings.retirementDate + "T00:00:00")
         : new Date(year, 3, 27);
-    const proj = retirementProjection(plan.netWorth.investments, monthly, rate, date);
+    const proj = retirementProjection(plan.netWorth.retirementBalance, monthly, rate, date);
     return { proj, year, rate, monthly, liveYear };
   }, [plan, retYear, returnPct, contrib]);
 
@@ -55,10 +56,12 @@ export default function Retirement() {
       <header>
         <h1 className="text-2xl font-bold tracking-tight">Retirement</h1>
         <p className="text-sm text-muted">
-          Starting from your live numbers: {fmtMoney(plan.netWorth.investments)} invested,{" "}
-          {fmtMoney(plan.summary.retirementMonthlyContribution)}/mo going in.
+          Household, from your live numbers: {fmtMoney(plan.netWorth.retirementBalance)} invested,{" "}
+          {fmtMoney(plan.household.retirementMonthlyContribution)}/mo going in.
         </p>
       </header>
+
+      <CountedCard />
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         <Card glow className="lg:col-span-2">
@@ -209,5 +212,52 @@ export default function Retirement() {
         </div>
       </Card>
     </div>
+  );
+}
+
+// Which balances and contributions feed the projection (ticked on Net Worth / Spending Plan).
+function CountedCard() {
+  const { plan } = usePlan();
+  if (!plan) return null;
+  const who = (o: string) => ownerLabel(o, plan.people);
+  const balances = plan.netWorthItems.filter((i) => i.category === "investments");
+  const contribs = plan.budgetItems.filter((i) => i.bucket === "investments");
+  const Row = ({ on, name, owner, value }: { on: boolean; name: string; owner: string; value: string }) => (
+    <li className={`flex justify-between gap-4 ${on ? "" : "text-muted line-through decoration-muted/60"}`}>
+      <span>
+        {name} <span className="text-xs text-muted">· {who(owner)}</span>
+      </span>
+      <span className="num">{value}</span>
+    </li>
+  );
+  return (
+    <Card>
+      <SectionTitle>What's counted</SectionTitle>
+      <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">
+        <div>
+          <div className="text-xs text-muted mb-1">
+            Starting balance · <Link to="/net-worth" className="text-accent hover:underline">tick on Net Worth</Link>
+          </div>
+          <ul className="space-y-0.5">
+            {balances.map((b) => (
+              <Row key={b.id} on={b.countsTowardRetirement} name={b.name} owner={b.owner} value={fmtMoney(b.value)} />
+            ))}
+          </ul>
+        </div>
+        <div>
+          <div className="text-xs text-muted mb-1">
+            Monthly contributions · <Link to="/plan" className="text-accent hover:underline">tick on Spending Plan</Link>
+          </div>
+          <ul className="space-y-0.5">
+            {contribs.map((c) => (
+              <Row key={c.id} on={c.countsTowardRetirement} name={c.name} owner={c.owner} value={fmtMoneyCents(c.resolvedAmount)} />
+            ))}
+            {plan.pretaxContributions.map((p) => (
+              <Row key={`p${p.id}`} on name={`${p.name} (pre-tax)`} owner={p.owner} value={fmtMoneyCents(p.amount)} />
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Card>
   );
 }

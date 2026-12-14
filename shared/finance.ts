@@ -1,6 +1,16 @@
 // Pure computation engine for the Conscious Spending Plan.
 // All money math lives here — the server exposes it via /api/plan and the UI
 // only ever renders what it's given, so numbers can never disagree between pages.
+//
+// Household model: income lands in a JOINT plan that pays shared costs. Whatever
+// is left (the joint guilt-free money) is split between the people in proportion
+// to their annual incomes and becomes each person's take-home for their own
+// INDIVIDUAL plan, which has the same four buckets.
+
+/** Which plan a row belongs to: "joint", or a person's id as a string. */
+export type Owner = string;
+export const JOINT: Owner = "joint";
+export const personOwner = (personId: number): Owner => String(personId);
 
 export type IncomeKind = "biweekly" | "monthly";
 
@@ -12,42 +22,46 @@ export interface IncomeSource {
   grossMonthly: number; // pre-tax monthly amount for this source (0 if unknown)
 }
 
-export interface SplitPerson {
+export interface Person {
   id: number;
   name: string;
-  annualIncome: number;
+  annualIncome: number; // sets their share of the joint guilt-free money
   isMe: boolean;
 }
 
-export interface SplitBill {
-  id: number;
-  name: string;
-  totalMonthly: number;
-  flatAddonMine: number; // flat $ added to my share (e.g. pet rent)
-  roundShare: boolean; // sheet rounds the share % to 2dp for some bills
-}
+export type BillingCycle = "monthly" | "yearly";
 
 export interface Subscription {
   id: number;
+  owner: Owner;
   name: string;
-  monthlyCost: number;
+  cost: number; // price per billing cycle
+  cycle: BillingCycle;
   active: boolean;
 }
 
 export type Bucket = "fixed" | "investments" | "savings";
 
+export type BudgetSource = "manual" | "subscriptions" | "misc";
+
 export interface BudgetItem {
   id: number;
+  owner: Owner;
   bucket: Bucket;
   name: string;
-  amount: number; // ignored when source !== "manual"
-  source: string; // "manual" | "subscriptions" | `split:${billId}`
+  // manual: $/month. misc: the percentage (0.10 = 10%) of the plan's other fixed
+  // costs. subscriptions: ignored (auto-totalled).
+  amount: number;
+  source: BudgetSource;
   note: string;
   sort: number;
+  excludeFromMisc: boolean; // fixed rows: leave out of the Misc % base
+  countsTowardRetirement: boolean; // investment rows: feed the retirement projection
 }
 
 export interface PretaxContribution {
   id: number;
+  owner: Owner; // person id
   name: string;
   amount: number; // monthly, pre-tax (401k) — excluded from buckets, included in retirement
 }
@@ -56,10 +70,12 @@ export type NetWorthCategory = "assets" | "investments" | "savings" | "debt";
 
 export interface NetWorthItem {
   id: number;
+  owner: Owner;
   category: NetWorthCategory;
   name: string;
   value: number;
   sort: number;
+  countsTowardRetirement: boolean; // investments: part of the retirement starting balance
 }
 
 // ---------- income ----------
@@ -77,56 +93,37 @@ export function grossMonthlyIncome(sources: IncomeSource[]): number {
   return sources.reduce((sum, s) => sum + s.grossMonthly, 0);
 }
 
-// ---------- house split ----------
+// ---------- subscriptions ----------
 
-export interface SplitResult {
-  totalIncome: number;
-  shares: { personId: number; name: string; annualIncome: number; share: number; isMe: boolean }[];
-  myShare: number;
-  bills: {
-    billId: number;
-    name: string;
-    totalMonthly: number;
-    myAmount: number;
-    partnerAmount: number;
-    flatAddonMine: number;
-    roundShare: boolean;
-  }[];
-  myTotal: number;
+export function subscriptionMonthly(s: Pick<Subscription, "cost" | "cycle">): number {
+  return s.cycle === "yearly" ? s.cost / 12 : s.cost;
 }
 
-export function computeSplit(people: SplitPerson[], bills: SplitBill[]): SplitResult {
-  const totalIncome = people.reduce((s, p) => s + p.annualIncome, 0);
-  const shares = people.map((p) => ({
+export function subscriptionsTotal(subs: Subscription[], owner?: Owner): number {
+  return subs
+    .filter((s) => s.active && (owner === undefined || s.owner === owner))
+    .reduce((sum, s) => sum + subscriptionMonthly(s), 0);
+}
+
+// ---------- guilt-free split ----------
+
+export interface PersonShare {
+  personId: number;
+  name: string;
+  annualIncome: number;
+  share: number; // fraction of the joint guilt-free money
+  isMe: boolean;
+}
+
+export function incomeShares(people: Person[]): PersonShare[] {
+  const total = people.reduce((s, p) => s + p.annualIncome, 0);
+  return people.map((p) => ({
     personId: p.id,
     name: p.name,
     annualIncome: p.annualIncome,
-    share: totalIncome > 0 ? p.annualIncome / totalIncome : 0,
+    share: total > 0 ? p.annualIncome / total : 0,
     isMe: p.isMe,
   }));
-  const myShare = shares.find((s) => s.isMe)?.share ?? 0;
-
-  const billRows = bills.map((b) => {
-    const share = b.roundShare ? Math.round(myShare * 100) / 100 : myShare;
-    const myAmount = b.totalMonthly * share + b.flatAddonMine;
-    return {
-      billId: b.id,
-      name: b.name,
-      totalMonthly: b.totalMonthly,
-      myAmount,
-      partnerAmount: b.totalMonthly - (b.totalMonthly * share),
-      flatAddonMine: b.flatAddonMine,
-      roundShare: b.roundShare,
-    };
-  });
-
-  return {
-    totalIncome,
-    shares,
-    myShare,
-    bills: billRows,
-    myTotal: billRows.reduce((s, b) => s + b.myAmount, 0),
-  };
 }
 
 // ---------- budget buckets ----------
@@ -153,30 +150,37 @@ export const BUCKET_TARGETS: Record<Bucket | "guiltFree", { low: number; high: n
   guiltFree: { low: 0.2, high: 0.35, label: "Guilt-Free Spending" },
 };
 
-export function resolveBudgetItems(
-  items: BudgetItem[],
-  subscriptions: Subscription[],
-  split: SplitResult
-): ResolvedBudgetItem[] {
-  return items.map((item) => {
+/**
+ * Resolves auto rows. "subscriptions" totals the active subscriptions with the
+ * same owner; "misc" is its percentage of every other fixed row in the same plan
+ * (subscriptions included) except rows marked excludeFromMisc.
+ */
+export function resolveBudgetItems(items: BudgetItem[], subscriptions: Subscription[]): ResolvedBudgetItem[] {
+  const firstPass = items.map((item): ResolvedBudgetItem => {
     if (item.source === "subscriptions") {
-      const total = subscriptions.filter((s) => s.active).reduce((sum, s) => sum + s.monthlyCost, 0);
-      return { ...item, resolvedAmount: total, linkedLabel: "Subscriptions tab" };
-    }
-    if (item.source.startsWith("split:")) {
-      const billId = Number(item.source.slice("split:".length));
-      const bill = split.bills.find((b) => b.billId === billId);
       return {
         ...item,
-        resolvedAmount: bill?.myAmount ?? 0,
-        linkedLabel: bill ? `House split · ${bill.name}` : "House split (missing bill)",
+        resolvedAmount: subscriptionsTotal(subscriptions, item.owner),
+        linkedLabel: "Subscriptions",
       };
     }
+    if (item.source === "misc") return { ...item, resolvedAmount: 0, linkedLabel: null };
     return { ...item, resolvedAmount: item.amount, linkedLabel: null };
+  });
+
+  return firstPass.map((item) => {
+    if (item.source !== "misc") return item;
+    const base = firstPass
+      .filter(
+        (o) => o.owner === item.owner && o.bucket === "fixed" && o.source !== "misc" && !o.excludeFromMisc
+      )
+      .reduce((s, o) => s + o.resolvedAmount, 0);
+    return { ...item, resolvedAmount: base * item.amount, linkedLabel: `${+(item.amount * 100).toFixed(2)}% of fixed` };
   });
 }
 
 export interface PlanSummary {
+  owner: Owner;
   netMonthly: number;
   grossMonthly: number;
   buckets: BucketSummary[];
@@ -185,25 +189,22 @@ export interface PlanSummary {
   savingsTotal: number;
   guiltFree: number;
   guiltFreeWeekly: number;
-  pretaxMonthly: number;
-  retirementMonthlyContribution: number; // investments bucket + pre-tax 401k
 }
 
+/** One plan's four buckets, given its take-home and its (already resolved) rows. */
 export function computePlanSummary(
-  sources: IncomeSource[],
-  resolved: ResolvedBudgetItem[],
-  pretax: PretaxContribution[]
+  owner: Owner,
+  netMonthly: number,
+  grossMonthly: number,
+  resolved: ResolvedBudgetItem[]
 ): PlanSummary {
-  const netMonthly = netMonthlyIncome(sources);
-  const grossMonthly = grossMonthlyIncome(sources);
-  const totalFor = (b: Bucket) =>
-    resolved.filter((i) => i.bucket === b).reduce((s, i) => s + i.resolvedAmount, 0);
+  const mine = resolved.filter((i) => i.owner === owner);
+  const totalFor = (b: Bucket) => mine.filter((i) => i.bucket === b).reduce((s, i) => s + i.resolvedAmount, 0);
 
   const fixedTotal = totalFor("fixed");
   const investmentsTotal = totalFor("investments");
   const savingsTotal = totalFor("savings");
   const guiltFree = netMonthly - fixedTotal - investmentsTotal - savingsTotal;
-  const pretaxMonthly = pretax.reduce((s, p) => s + p.amount, 0);
 
   const mk = (bucket: Bucket | "guiltFree", total: number): BucketSummary => {
     const t = BUCKET_TARGETS[bucket];
@@ -220,6 +221,7 @@ export function computePlanSummary(
   };
 
   return {
+    owner,
     netMonthly,
     grossMonthly,
     buckets: [
@@ -233,8 +235,40 @@ export function computePlanSummary(
     savingsTotal,
     guiltFree,
     guiltFreeWeekly: (guiltFree * 12) / 52,
+  };
+}
+
+export interface IndividualPlan extends PersonShare {
+  summary: PlanSummary; // netMonthly = share × joint guilt-free
+}
+
+export interface HouseholdSummary {
+  joint: PlanSummary;
+  individuals: IndividualPlan[];
+  pretaxMonthly: number;
+  retirementMonthlyContribution: number; // flagged investment rows (all plans) + pre-tax
+}
+
+export function computeHousehold(
+  sources: IncomeSource[],
+  people: Person[],
+  resolved: ResolvedBudgetItem[],
+  pretax: PretaxContribution[]
+): HouseholdSummary {
+  const joint = computePlanSummary(JOINT, netMonthlyIncome(sources), grossMonthlyIncome(sources), resolved);
+  const individuals = incomeShares(people).map((s) => ({
+    ...s,
+    summary: computePlanSummary(personOwner(s.personId), joint.guiltFree * s.share, 0, resolved),
+  }));
+  const pretaxMonthly = pretax.reduce((s, p) => s + p.amount, 0);
+  const flaggedInvestments = resolved
+    .filter((i) => i.bucket === "investments" && i.countsTowardRetirement)
+    .reduce((s, i) => s + i.resolvedAmount, 0);
+  return {
+    joint,
+    individuals,
     pretaxMonthly,
-    retirementMonthlyContribution: investmentsTotal + pretaxMonthly,
+    retirementMonthlyContribution: flaggedInvestments + pretaxMonthly,
   };
 }
 
@@ -246,6 +280,7 @@ export interface NetWorthSummary {
   savings: number;
   debt: number;
   total: number;
+  retirementBalance: number; // investments flagged as counting toward retirement
 }
 
 export function computeNetWorth(items: NetWorthItem[]): NetWorthSummary {
@@ -255,7 +290,16 @@ export function computeNetWorth(items: NetWorthItem[]): NetWorthSummary {
   const investments = sum("investments");
   const savings = sum("savings");
   const debt = sum("debt");
-  return { assets, investments, savings, debt, total: assets + investments + savings - debt };
+  const retirementBalance = items
+    .filter((i) => i.category === "investments" && i.countsTowardRetirement)
+    .reduce((s, i) => s + i.value, 0);
+  return { assets, investments, savings, debt, total: assets + investments + savings - debt, retirementBalance };
+}
+
+/** Net worth per owner (joint + each person), for the per-person subtotals. */
+export function netWorthByOwner(items: NetWorthItem[]): Record<Owner, NetWorthSummary> {
+  const owners = [...new Set(items.map((i) => i.owner))];
+  return Object.fromEntries(owners.map((o) => [o, computeNetWorth(items.filter((i) => i.owner === o))]));
 }
 
 // ---------- retirement / compound interest ----------

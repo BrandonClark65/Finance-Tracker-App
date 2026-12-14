@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { subscriptionsTotal } from "../../shared/finance";
 import { fmtCompact, fmtMoney, fmtMoneyCents, fmtPct } from "../api";
 import { BUCKET_COLORS, BucketBar, Card, CountUp, SectionTitle } from "../components/ui";
 import { usePlan } from "../PlanContext";
@@ -8,8 +9,9 @@ export default function Dashboard() {
   const { plan } = usePlan();
   if (!plan) return null;
 
-  const { netWorth, summary, retirement, snapshots, subscriptions } = plan;
-  const subsTotal = subscriptions.filter((s) => s.active).reduce((a, s) => a + s.monthlyCost, 0);
+  const { netWorth, household, retirement, snapshots, subscriptions } = plan;
+  const summary = household.joint;
+  const subsTotal = subscriptionsTotal(subscriptions);
   const sparkData = snapshots.map((s) => ({ date: s.takenAt.slice(0, 10), total: s.total }));
   const lastSnap = snapshots.length > 1 ? snapshots[snapshots.length - 2] : null;
   const delta = lastSnap ? netWorth.total - lastSnap.total : null;
@@ -29,7 +31,7 @@ export default function Dashboard() {
         <Card glow className="lg:col-span-2">
           <div className="flex items-start justify-between">
             <div>
-              <SectionTitle>Total Net Worth</SectionTitle>
+              <SectionTitle>Household Net Worth</SectionTitle>
               <div className="mt-2 text-5xl font-bold tracking-tight">
                 <CountUp value={netWorth.total} format={(n) => fmtMoney(n)} />
               </div>
@@ -75,28 +77,35 @@ export default function Dashboard() {
         {/* Guilt-free */}
         <Card>
           <SectionTitle color={BUCKET_COLORS.guiltFree}>Guilt-Free This Week</SectionTitle>
-          <div className="mt-2 text-4xl font-bold" style={{ color: BUCKET_COLORS.guiltFree }}>
-            <CountUp value={summary.guiltFreeWeekly} format={fmtMoneyCents} />
+          <div className="mt-3 space-y-4">
+            {household.individuals.map((i) => (
+              <Link key={i.personId} to={`/plan?plan=${i.personId}`} className="block group">
+                <div className="text-sm text-ink2 group-hover:text-ink">{i.name}</div>
+                <div className="text-3xl font-bold" style={{ color: BUCKET_COLORS.guiltFree }}>
+                  <CountUp value={i.summary.guiltFreeWeekly} format={fmtMoneyCents} />
+                </div>
+                <div className="text-xs text-muted num">
+                  {fmtMoneyCents(i.summary.guiltFree)}/mo after their own plan
+                </div>
+              </Link>
+            ))}
           </div>
-          <p className="mt-1 text-sm text-ink2">
-            {fmtMoneyCents(summary.guiltFree)} / month for anything you want. Dinner out, games, whatever — zero guilt.
-          </p>
         </Card>
       </div>
 
       {/* Bucket gauges */}
       <Card>
         <div className="flex items-baseline justify-between">
-          <SectionTitle>Conscious Spending Buckets</SectionTitle>
+          <SectionTitle>Joint Spending Buckets</SectionTitle>
           <div className="text-xs text-muted">
-            of {fmtMoneyCents(summary.netMonthly)} take-home / month · marks show target band
+            of {fmtMoneyCents(summary.netMonthly)} household take-home / month · marks show target band
           </div>
         </div>
         <div className="mt-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
           {summary.buckets.map((b) => (
             <div key={b.bucket}>
               <div className="flex justify-between items-baseline mb-1.5">
-                <span className="text-sm text-ink2">{b.label}</span>
+                <span className="text-sm text-ink2">{b.bucket === "guiltFree" ? "Guilt-Free (split)" : b.label}</span>
                 <span className="num text-sm font-semibold" style={{ color: BUCKET_COLORS[b.bucket] }}>
                   {fmtPct(b.pctOfNet)}
                 </span>
