@@ -307,7 +307,13 @@ function BudgetRow({
     <tr className="border-t border-hairline group">
       <td className="py-1.5">
         <EditableText value={item.name} onCommit={(name) => onUpdate(url, { name })} />
-        {item.note && <span className="ml-2 text-xs text-muted">{item.note}</span>}
+        <EditableText
+          value={item.note}
+          onCommit={(note) => onUpdate(url, { note })}
+          allowEmpty
+          placeholder="+ note"
+          className="ml-1 text-xs text-muted"
+        />
       </td>
       <td className="text-center w-20">{toggle}</td>
       <td className="text-right whitespace-nowrap">

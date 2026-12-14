@@ -119,14 +119,20 @@ export function EditableNumber({
   );
 }
 
+// Inline-editable text. With allowEmpty the value can be cleared, and an empty
+// value shows the placeholder (only while the row is hovered).
 export function EditableText({
   value,
   onCommit,
   className,
+  allowEmpty,
+  placeholder,
 }: {
   value: string;
   onCommit: (s: string) => void;
   className?: string;
+  allowEmpty?: boolean;
+  placeholder?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -141,20 +147,22 @@ export function EditableText({
         }}
         title="Click to edit"
       >
-        {value}
+        {value || (placeholder && <span className="opacity-0 group-hover:opacity-100 transition-opacity">{placeholder}</span>)}
       </button>
     );
   }
 
   const commit = () => {
     setEditing(false);
-    if (draft.trim() && draft !== value) onCommit(draft.trim());
+    const next = draft.trim();
+    if ((next || allowEmpty) && next !== value) onCommit(next);
   };
 
   return (
     <input
       autoFocus
-      className="bg-card2 border border-accent/60 rounded px-1.5 py-0.5 outline-none"
+      className={`bg-card2 border border-accent/60 rounded px-1.5 py-0.5 outline-none ${className ?? ""}`}
+      placeholder={placeholder}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
