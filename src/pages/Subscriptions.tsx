@@ -52,13 +52,13 @@ export default function Subscriptions() {
             <table className="mt-3 w-full text-sm table-fixed">
               <thead>
                 <tr className="text-xs text-muted text-left">
-                  <th className="font-normal pb-2 w-14">Active</th>
+                  <th className="font-normal pb-2 w-12">Active</th>
                   <th className="font-normal pb-2">Subscription</th>
-                  <th className="font-normal pb-2 w-32">Paid by</th>
-                  <th className="font-normal pb-2 w-28">Billed</th>
-                  <th className="font-normal pb-2 text-right w-28">Price</th>
-                  <th className="font-normal pb-2 text-right w-24">/ mo</th>
-                  <th className="font-normal pb-2 text-right w-20">/ yr</th>
+                  <th className="font-normal pb-2 w-28">Paid by</th>
+                  <th className="font-normal pb-2 w-24">Billed</th>
+                  <th className="font-normal pb-2 text-right w-24" title="What you're charged each billing cycle">Charged</th>
+                  <th className="font-normal pb-2 text-right w-24" title="Yearly charges spread per month; this is what counts toward Fixed Costs">Per month</th>
+                  <th className="font-normal pb-2 text-right w-20">Per year</th>
                   <th className="w-8" />
                 </tr>
               </thead>
@@ -90,7 +90,7 @@ export default function Subscriptions() {
                       <td className="text-right">
                         <EditableNumber value={s.cost} format={fmtMoneyCents} onCommit={(cost) => upd(s.id, { cost })} />
                       </td>
-                      <td className="text-right num">{fmtMoneyCents(monthly)}</td>
+                      <td className="text-right num">{s.cycle === "yearly" ? fmtMoneyCents(monthly) : ""}</td>
                       <td className="text-right num text-ink2">{fmtMoney(monthly * 12)}</td>
                       <td className="w-8 text-right">
                         <button
