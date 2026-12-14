@@ -50,12 +50,11 @@ export interface BudgetItem {
   bucket: Bucket;
   name: string;
   // manual: $/month. misc: the percentage (0.10 = 10%) of the plan's other fixed
-  // costs. subscriptions: ignored (auto-totalled).
+  // costs (every plan has exactly one misc row). subscriptions: ignored (auto-totalled).
   amount: number;
   source: BudgetSource;
   note: string;
   sort: number;
-  excludeFromMisc: boolean; // fixed rows: leave out of the Misc % base
   countsTowardRetirement: boolean; // investment rows: feed the retirement projection
 }
 
@@ -153,7 +152,7 @@ export const BUCKET_TARGETS: Record<Bucket | "guiltFree", { low: number; high: n
 /**
  * Resolves auto rows. "subscriptions" totals the active subscriptions with the
  * same owner; "misc" is its percentage of every other fixed row in the same plan
- * (subscriptions included) except rows marked excludeFromMisc.
+ * (subscriptions included).
  */
 export function resolveBudgetItems(items: BudgetItem[], subscriptions: Subscription[]): ResolvedBudgetItem[] {
   const firstPass = items.map((item): ResolvedBudgetItem => {
@@ -172,7 +171,7 @@ export function resolveBudgetItems(items: BudgetItem[], subscriptions: Subscript
     if (item.source !== "misc") return item;
     const base = firstPass
       .filter(
-        (o) => o.owner === item.owner && o.bucket === "fixed" && o.source !== "misc" && !o.excludeFromMisc
+        (o) => o.owner === item.owner && o.bucket === "fixed" && o.source !== "misc"
       )
       .reduce((s, o) => s + o.resolvedAmount, 0);
     return { ...item, resolvedAmount: base * item.amount, linkedLabel: `${+(item.amount * 100).toFixed(2)}% of fixed` };

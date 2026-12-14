@@ -19,7 +19,6 @@ export default function SpendingPlan() {
   if (!summary) return null;
 
   const items = budgetItems.filter((i) => i.owner === owner);
-  const hasMisc = items.some((i) => i.source === "misc");
   const hasSubs = items.some((i) => i.source === "subscriptions");
 
   const upd = (url: string, body: unknown) => api.put(url, body).then(refresh);
@@ -170,12 +169,12 @@ export default function SpendingPlan() {
               <BucketBar pct={bs.pctOfNet} targetLow={bs.targetLow} targetHigh={bs.targetHigh} color={BUCKET_COLORS[bucket]} />
             </div>
             <table className="w-full text-sm">
-              {bucket !== "savings" && rows.length > 0 && (
+              {bucket === "investments" && rows.length > 0 && (
                 <thead>
                   <tr className="text-[10px] uppercase tracking-wide text-muted">
                     <th />
                     <th className="font-normal pb-1 text-center w-20">
-                      {bucket === "fixed" ? (hasMisc ? "In Misc" : "") : "Retirement"}
+                      Retirement
                     </th>
                     <th />
                     <th />
@@ -184,7 +183,7 @@ export default function SpendingPlan() {
               )}
               <tbody>
                 {rows.map((item) => (
-                  <BudgetRow key={item.id} item={item} showMiscToggle={hasMisc} onUpdate={upd} onDelete={del} />
+                  <BudgetRow key={item.id} item={item} onUpdate={upd} onDelete={del} />
                 ))}
               </tbody>
             </table>
@@ -195,11 +194,6 @@ export default function SpendingPlan() {
               {bucket === "fixed" && !hasSubs && (
                 <button className="text-accent hover:underline" onClick={() => addItem("fixed", { name: "Subscriptions", source: "subscriptions" })}>
                   + Add subscriptions row
-                </button>
-              )}
-              {bucket === "fixed" && !hasMisc && (
-                <button className="text-accent hover:underline" onClick={() => addItem("fixed", { name: "Miscellaneous", source: "misc", amount: 0.1 })}>
-                  + Add Misc % row
                 </button>
               )}
             </div>
@@ -289,27 +283,16 @@ export default function SpendingPlan() {
 
 function BudgetRow({
   item,
-  showMiscToggle,
   onUpdate,
   onDelete,
 }: {
   item: ResolvedBudgetItem;
-  showMiscToggle: boolean;
   onUpdate: (url: string, body: unknown) => Promise<void>;
   onDelete: (url: string) => Promise<void>;
 }) {
   const url = `budget-items/${item.id}`;
   let toggle = null;
-  if (item.bucket === "fixed" && showMiscToggle && item.source !== "misc") {
-    toggle = (
-      <input
-        type="checkbox"
-        checked={!item.excludeFromMisc}
-        onChange={(e) => onUpdate(url, { excludeFromMisc: !e.target.checked })}
-        title="Include this row in the Miscellaneous % base"
-      />
-    );
-  } else if (item.bucket === "investments") {
+  if (item.bucket === "investments") {
     toggle = (
       <input
         type="checkbox"
@@ -358,13 +341,15 @@ function BudgetRow({
         )}
       </td>
       <td className="w-8 text-right">
-        <button
-          className="text-muted hover:text-bad px-1 opacity-0 group-hover:opacity-100 transition-opacity"
-          title="Delete line"
-          onClick={() => onDelete(url)}
-        >
-          ✕
-        </button>
+        {item.source !== "misc" && (
+          <button
+            className="text-muted hover:text-bad px-1 opacity-0 group-hover:opacity-100 transition-opacity"
+            title="Delete line"
+            onClick={() => onDelete(url)}
+          >
+            ✕
+          </button>
+        )}
       </td>
     </tr>
   );

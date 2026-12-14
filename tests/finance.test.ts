@@ -56,7 +56,6 @@ const row = (
   source: "manual",
   note: "",
   sort: 0,
-  excludeFromMisc: false,
   countsTowardRetirement: false,
   ...extra,
 });
@@ -65,7 +64,7 @@ const budgetItems: BudgetItem[] = [
   // joint
   row("joint", "fixed", "Rent", 2000),
   row("joint", "fixed", "Groceries", 400),
-  row("joint", "fixed", "Grooming", 50, { excludeFromMisc: true }),
+  row("joint", "fixed", "Grooming", 50),
   row("joint", "fixed", "Subscriptions", 0, { source: "subscriptions" }),
   row("joint", "fixed", "Misc", 0.1, { source: "misc" }),
   row("joint", "investments", "Post-tax retirement", 500, { countsTowardRetirement: true }),
@@ -132,8 +131,8 @@ describe("conscious spending plan", () => {
     expect(get("2", "Subscriptions").resolvedAmount).toBeCloseTo(4, 6);
   });
 
-  it("computes Misc as a % of the plan's other fixed rows, skipping excluded ones", () => {
-    expect(get("joint", "Misc").resolvedAmount).toBeCloseTo(242.698, 6); // 10% × (2000+400+26.98)
+  it("computes Misc as a % of all the plan's other fixed rows", () => {
+    expect(get("joint", "Misc").resolvedAmount).toBeCloseTo(247.698, 6); // 10% × (2000+400+50+26.98)
     expect(get("1", "Misc").resolvedAmount).toBe(0);
     expect(get("2", "Misc").resolvedAmount).toBeCloseTo(5.1, 6); // 15% × (30+4)
   });
@@ -142,26 +141,26 @@ describe("conscious spending plan", () => {
     const j = household.joint;
     expect(j.netMonthly).toBeCloseTo(4433.333333, 4);
     expect(j.grossMonthly).toBe(6000);
-    expect(j.fixedTotal).toBeCloseTo(2719.678, 6);
+    expect(j.fixedTotal).toBeCloseTo(2724.678, 6);
     expect(j.investmentsTotal).toBeCloseTo(600, 6);
     expect(j.savingsTotal).toBeCloseTo(200, 6);
-    expect(j.guiltFree).toBeCloseTo(913.6553333, 6);
+    expect(j.guiltFree).toBeCloseTo(908.6553333, 6);
   });
 
   it("splits joint guilt-free into each person's take-home by income share", () => {
     const [me, partner] = household.individuals;
-    expect(me.summary.netMonthly).toBeCloseTo(391.5665714, 6);
-    expect(partner.summary.netMonthly).toBeCloseTo(522.0887619, 6);
+    expect(me.summary.netMonthly).toBeCloseTo(389.4237143, 6);
+    expect(partner.summary.netMonthly).toBeCloseTo(519.231619, 6);
     expect(me.summary.netMonthly + partner.summary.netMonthly).toBeCloseTo(household.joint.guiltFree, 8);
   });
 
   it("computes each individual plan's guilt-free", () => {
     const [me, partner] = household.individuals;
     expect(me.summary.fixedTotal).toBeCloseTo(42.99, 6);
-    expect(me.summary.guiltFree).toBeCloseTo(248.5765714, 6);
-    expect(me.summary.guiltFreeWeekly).toBeCloseTo(57.36382418, 6); // ×12/52
+    expect(me.summary.guiltFree).toBeCloseTo(246.4337143, 6);
+    expect(me.summary.guiltFreeWeekly).toBeCloseTo(56.86931868, 6); // ×12/52
     expect(partner.summary.fixedTotal).toBeCloseTo(39.1, 6);
-    expect(partner.summary.guiltFree).toBeCloseTo(282.9887619, 6);
+    expect(partner.summary.guiltFree).toBeCloseTo(280.131619, 6);
   });
 
   it("counts only ticked investment rows (all plans) plus pre-tax toward retirement", () => {

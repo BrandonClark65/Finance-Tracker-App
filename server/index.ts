@@ -16,13 +16,14 @@ import {
   type PretaxContribution,
   type Subscription,
 } from "../shared/finance.js";
-import { db, getSetting, logChange, setSetting } from "./db.js";
+import { db, ensureMiscRows, getSetting, logChange, setSetting } from "./db.js";
 import { seedIfEmpty } from "./seed.js";
 
 const PORT = 5177;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 seedIfEmpty();
+ensureMiscRows();
 
 // ---------- row mappers (snake_case DB → camelCase API) ----------
 
@@ -45,7 +46,6 @@ const getBudgetItems = (): BudgetItem[] =>
     source: r.source,
     note: r.note,
     sort: r.sort,
-    excludeFromMisc: !!r.exclude_from_misc,
     countsTowardRetirement: !!r.counts_retirement,
   }));
 
@@ -182,7 +182,7 @@ app.get("/api/plan", (_req, res) => res.json(buildPlan()));
 // Generic CRUD for the simple tables. Each entry: [urlName, table, columns (api→db)]
 const crudTables: [string, string, Record<string, string>][] = [
   ["income-sources", "income_sources", { name: "name", kind: "kind", amount: "amount", grossMonthly: "gross_monthly" }],
-  ["budget-items", "budget_items", { owner: "owner", bucket: "bucket", name: "name", amount: "amount", source: "source", note: "note", sort: "sort", excludeFromMisc: "exclude_from_misc", countsTowardRetirement: "counts_retirement" }],
+  ["budget-items", "budget_items", { owner: "owner", bucket: "bucket", name: "name", amount: "amount", source: "source", note: "note", sort: "sort", countsTowardRetirement: "counts_retirement" }],
   ["subscriptions", "subscriptions", { owner: "owner", name: "name", cost: "cost", cycle: "cycle", active: "active" }],
   ["people", "split_people", { name: "name", annualIncome: "annual_income" }],
   ["net-worth-items", "net_worth_items", { owner: "owner", category: "category", name: "name", value: "value", sort: "sort", countsTowardRetirement: "counts_retirement" }],
@@ -221,6 +221,8 @@ for (const [url, table, cols] of crudTables) {
     const id = Number(req.params.id);
     const before = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as any;
     if (!before) return res.status(404).json({ error: "not found" });
+    if (table === "budget_items" && before.source === "misc")
+      return res.status(400).json({ error: "every plan keeps its Miscellaneous row" });
     db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
     logChange(table, id, "deleted", before.name ?? "", "");
     res.json({ ok: true });

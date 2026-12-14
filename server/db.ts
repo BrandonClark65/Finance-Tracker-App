@@ -155,7 +155,12 @@ function migrateToV1() {
   }
 }
 
-const MIGRATIONS = [migrateToV1];
+// v2: Misc is always a % of all of a plan's fixed costs — no per-row exclusions.
+function migrateToV2() {
+  if (hasColumn("budget_items", "exclude_from_misc")) db.exec("ALTER TABLE budget_items DROP COLUMN exclude_from_misc");
+}
+
+const MIGRATIONS = [migrateToV1, migrateToV2];
 
 {
   const version = db.pragma("user_version", { simple: true }) as number;
@@ -165,6 +170,16 @@ const MIGRATIONS = [migrateToV1];
       db.pragma(`user_version = ${v + 1}`);
     })();
   }
+}
+
+/** Every plan (joint + each person) has exactly one Miscellaneous row; add any that are missing. */
+export function ensureMiscRows() {
+  const people = db.prepare("SELECT id FROM split_people").all() as { id: number }[];
+  const has = db.prepare("SELECT 1 FROM budget_items WHERE owner = ? AND source = 'misc'");
+  const add = db.prepare(
+    "INSERT INTO budget_items (owner, bucket, name, amount, source, note, sort) VALUES (?, 'fixed', 'Miscellaneous', 0, 'misc', '', 999)"
+  );
+  for (const owner of ["joint", ...people.map((p) => String(p.id))]) if (!has.get(owner)) add.run(owner);
 }
 
 export function logChange(

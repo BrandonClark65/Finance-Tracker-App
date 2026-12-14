@@ -44,32 +44,32 @@ export function seedIfEmpty(): boolean {
     sub.run(partner, "Puzzle app", 48, "yearly");
 
     const item = db.prepare(
-      `INSERT INTO budget_items (owner, bucket, name, amount, source, note, sort, exclude_from_misc, counts_retirement)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO budget_items (owner, bucket, name, amount, source, note, sort, counts_retirement)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    const fixed = (owner: string, name: string, amount: number, sort: number, note = "", excl = 0) =>
-      item.run(owner, "fixed", name, amount, "manual", note, sort, excl, 0);
+    const fixed = (owner: string, name: string, amount: number, sort: number, note = "") =>
+      item.run(owner, "fixed", name, amount, "manual", note, sort, 0);
 
     // Joint plan
     fixed("joint", "Rent", 2400, 0);
     fixed("joint", "Utilities", 200, 1);
     fixed("joint", "Insurance", 60, 2, "Renters + pet");
     fixed("joint", "Groceries", 600, 3);
-    fixed("joint", "Pet grooming", 50, 4, "Left out of Misc", 1);
-    item.run("joint", "fixed", "Subscriptions", 0, "subscriptions", "", 5, 0, 0);
-    item.run("joint", "fixed", "Miscellaneous", 0.1, "misc", "", 6, 0, 0);
-    item.run("joint", "investments", "Post-tax retirement", 1000, "manual", "", 0, 0, 1);
-    item.run("joint", "savings", "Vacations", 300, "manual", "", 0, 0, 0);
-    item.run("joint", "savings", "Emergency fund", 200, "manual", "", 1, 0, 0);
+    fixed("joint", "Pet grooming", 50, 4);
+    item.run("joint", "fixed", "Subscriptions", 0, "subscriptions", "", 5, 0);
+    item.run("joint", "fixed", "Miscellaneous", 0.1, "misc", "", 6, 0);
+    item.run("joint", "investments", "Post-tax retirement", 1000, "manual", "", 0, 1);
+    item.run("joint", "savings", "Vacations", 300, "manual", "", 0, 0);
+    item.run("joint", "savings", "Emergency fund", 200, "manual", "", 1, 0);
 
     // Individual plans
     for (const [owner, label] of [[me, "My"], [partner, "Partner"]] as const) {
       fixed(owner, "Car / transportation", 150, 0);
       fixed(owner, "Phone", 40, 1);
-      item.run(owner, "fixed", "Subscriptions", 0, "subscriptions", "", 2, 0, 0);
-      item.run(owner, "fixed", "Miscellaneous", owner === me ? 0 : 0.15, "misc", "", 3, 0, 0);
-      item.run(owner, "investments", `${label} Roth IRA`, 300, "manual", "", 0, 0, 1);
-      item.run(owner, "savings", "Gifts", 50, "manual", "", 0, 0, 0);
+      item.run(owner, "fixed", "Subscriptions", 0, "subscriptions", "", 2, 0);
+      item.run(owner, "fixed", "Miscellaneous", owner === me ? 0 : 0.15, "misc", "", 3, 0);
+      item.run(owner, "investments", `${label} Roth IRA`, 300, "manual", "", 0, 1);
+      item.run(owner, "savings", "Gifts", 50, "manual", "", 0, 0);
     }
 
     // Pre-tax 401k (not part of take-home, but counts toward retirement)
